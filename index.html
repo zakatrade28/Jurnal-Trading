@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="id"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Jurnal USDJPY</title><meta name="theme-color" content="#0b1f18">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#0b1f18;--card:#123026;--card2:#183d30;--mint:#5eead4;--text:#e8f5ef;--mut:#8fb3a5;--red:#ff8a80;--line:#24503f}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:15px/1.45 system-ui,sans-serif;padding:16px 16px 96px;max-width:520px;margin:auto}
+h1{font-size:20px;margin-bottom:12px}h2{font-size:15px;margin-bottom:8px}
+.card{background:var(--card);border-radius:18px;padding:14px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.grid .card{margin:0}.grid+.card{margin-top:12px}
+.mut{color:var(--mut);font-size:13px}.big{font-size:24px;font-weight:700}.up{color:var(--mint)}.down{color:var(--red)}
+label{display:block;color:var(--mut);font-size:13px;margin:10px 0 4px}
+input,select,textarea{width:100%;background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;color-scheme:dark}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--mint)}
+button,.btn{background:var(--mint);color:#062018;border:0;border-radius:12px;padding:12px 16px;font:600 15px system-ui;cursor:pointer}
+button.ghost{background:var(--card2);color:var(--text)}button.full{width:100%;margin-top:12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:99px;padding:7px 13px;font-weight:400;font-size:13px}
+.chip.on{background:var(--mint);color:#062018;border-color:var(--mint)}
+.check{display:flex;gap:10px;align-items:center;color:var(--text);font-size:14px;margin:8px 0}
+.bar{height:9px;background:var(--card2);border-radius:9px;overflow:hidden;margin:6px 0 10px}.bar i{display:block;height:100%;background:var(--mint)}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}
+.stop{background:#4a1f1d;border:1px solid var(--red)}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);display:flex;justify-content:center;padding:8px 6px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+nav button{flex:1;max-width:104px;background:none;color:var(--mut);padding:8px 2px;font-size:12px}nav button.on{background:var(--card2);color:var(--mint)}
+img.shot{max-width:100%;border-radius:12px;margin-top:8px}svg{width:100%;height:110px}
+</style></head><body>
+<main id="app"></main>
+<nav id="nav"></nav>
+<script>
+const DEF={cfg:{modal:1000000,maxLoss:3,maxTrade:5},trades:[],
+lists:{check:['Arah tren M15/H1 jelas','Ada setup sesuai rencana','SL dan TP sudah ditentukan','Risiko per trade sesuai','Tidak ada berita besar dekat'],
+emo:['Tenang','Ragu','Takut ketinggalan','Ingin balas rugi','Terlalu percaya diri'],
+tag:['Entry terlalu cepat','Geser SL','Tanpa SL','Overtrade','Keluar terlalu cepat']}};
+let S=structuredClone(DEF),page='home',edit=null,form=null,filter='';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rp=n=>(n<0?'-':'')+'Rp'+Math.abs(Math.round(n)).toLocaleString('id-ID');
+const sg=n=>(n>0?'+':'')+rp(n),cls=n=>n>0?'up':n<0?'down':'';
+const now=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)};
+const sum=a=>a.reduce((x,t)=>x+t.pl,0);
+const db=new Promise((ok,no)=>{const r=indexedDB.open('jurnal',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+async function load(){try{const d=await db;const v=await new Promise(ok=>{const r=d.transaction('s').objectStore('s').get('state');r.onsuccess=()=>ok(r.result)});if(v)S=v}catch(e){alert('Penyimpanan tidak bisa dibuka. Data tidak akan tersimpan.')}}
+async function save(){try{const d=await db;const t=d.transaction('s','readwrite');t.objectStore('s').put(S,'state');t.onerror=t.onabort=()=>alert('Gagal menyimpan data.')}catch(e){alert('Gagal menyimpan data.')}}
+function day(date,skip){const l=S.trades.filter(t=>t.id!==skip);
+ const start=S.cfg.modal+sum(l.filter(t=>t.time.slice(0,10)<date)),list=l.filter(t=>t.time.slice(0,10)===date),pl=sum(list),limit=start*S.cfg.maxLoss/100;
+ const why=[];if(-pl>=limit&&pl<0)why.push('batas loss harian tercapai');if(list.length>=S.cfg.maxTrade)why.push('batas jumlah trade tercapai');
+ return{start,list,pl,limit,why}}
+const sorted=()=>[...S.trades].sort((a,b)=>b.time.localeCompare(a.time));
+const item=t=>`<div class="row" data-open="${t.id}"><div><b>${esc(t.dir)}</b> ${esc(t.lot)} lot<div class="mut">${esc(t.time.replace('T',' '))} · ${esc(t.emo||'-')}${t.over?' · ⚠ lewat batas':''}</div></div><b class="${cls(t.pl)}">${sg(t.pl)}</b></div>`;
+function chart(){const l=sorted().reverse();if(!l.length)return'<div class="mut">Grafik muncul setelah ada trade.</div>';
+ let b=S.cfg.modal;const p=[b,...l.map(t=>b+=t.pl)],mn=Math.min(...p),mx=Math.max(...p),r=mx-mn||1;
+ return`<svg viewBox="0 0 300 100" preserveAspectRatio="none"><polyline fill="none" stroke="#5eead4" stroke-width="2" vector-effect="non-scaling-stroke" points="${p.map((v,i)=>(i*300/(p.length-1))+','+(95-(v-mn)/r*90)).join(' ')}"/></svg>`}
+const V={};
+V.home=()=>{const d=day(now().slice(0,10)),bal=S.cfg.modal+sum(S.trades),loss=Math.max(0,-d.pl);
+ return`<h1>Beranda · USDJPY</h1>${d.why.length?`<div class="card stop"><h2>STOP trading hari ini</h2>${d.why.join(' dan ')}. Tutup chart, lanjut besok.</div>`:''}
+ <div class="card"><div class="mut">Saldo</div><div class="big">${rp(bal)}</div><div class="${cls(d.pl)}">Hari ini ${sg(d.pl)}</div></div>
+ <div class="card"><div class="mut">Batas loss: ${rp(loss)} dari ${rp(d.limit)} (${S.cfg.maxLoss}%)</div><div class="bar"><i style="width:${d.limit>0?Math.min(100,loss/d.limit*100):0}%;${loss?'background:var(--red)':''}"></i></div>
+ <div class="mut">Trade: ${d.list.length} dari ${S.cfg.maxTrade}</div><div class="bar"><i style="width:${Math.min(100,d.list.length/S.cfg.maxTrade*100)}%"></i></div></div>
+ <div class="card"><h2>Kurva saldo</h2>${chart()}</div>
+ <div class="card"><h2>Trade terakhir</h2>${sorted().slice(0,5).map(item).join('')||'<div class="mut">Belum ada trade.</div>'}</div>`};
+const blank=()=>({time:now(),dir:'Buy',lot:'0.01',entry:'',sl:'',tp:'',exit:'',pl:'',session:'Asia',tf:'M5',check:[],emo:'',tags:[],why:'',lesson:'',shot:''});
+const fld=(k,l,type='text',ex='')=>`<div><label for="${k}">${l}</label><input id="${k}" data-f="${k}" type="${type}" ${ex} value="${esc(form[k])}"></div>`;
+const sel=(k,l,o)=>`<div><label for="${k}">${l}</label><select id="${k}" data-f="${k}">${o.map(x=>`<option ${form[k]===x?'selected':''}>${x}</option>`).join('')}</select></div>`;
+const chips=(k,list)=>`<div class="chips">${[...new Set([...list,...[].concat(form[k]).filter(Boolean)])].map(x=>`<button type="button" class="chip ${[].concat(form[k]).includes(x)?'on':''}" data-chip="${k}" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
+V.add=()=>{form??=blank();const d=day(form.time.slice(0,10),edit),num='step="0.001" inputmode="decimal"';
+ return`<h1>${edit?'Ubah trade':'Catat trade'}</h1>${d.why.length&&!edit?`<div class="card stop">Peringatan: ${d.why.join(' dan ')}. Trade tambahan akan ditandai lewat batas.</div>`:''}
+ <div class="card"><h2>Checklist sebelum entry</h2>${[...new Set([...S.lists.check,...form.check])].map(x=>`<label class="check"><input type="checkbox" data-check="${esc(x)}" ${form.check.includes(x)?'checked':''}>${esc(x)}</label>`).join('')}
+ <label>Emosi sebelum entry</label>${chips('emo',S.lists.emo)}</div>
+ <div class="card"><div class="grid">${fld('time','Waktu','datetime-local')}${sel('dir','Arah',['Buy','Sell'])}${fld('lot','Lot','number','step="0.01"')}${sel('session','Sesi',['Asia','London','New York'])}${sel('tf','Timeframe',['M1','M5','M15','H1','H4'])}${fld('entry','Harga entry','number',num)}${fld('sl','Stop loss','number',num)}${fld('tp','Take profit','number',num)}${fld('exit','Harga keluar','number',num)}</div>
+ ${fld('pl','Profit / loss (Rp, rugi pakai tanda minus)','text','placeholder="contoh: -15000"')}
+ <button type="button" class="ghost full" data-act="neg">Ubah tanda + / −</button></div>
+ <div class="card"><h2>Evaluasi</h2><label for="why">Alasan entry</label><textarea id="why" data-f="why" rows="3">${esc(form.why)}</textarea>
+ <label>Tag kesalahan</label>${chips('tags',S.lists.tag)}<label for="lesson">Pelajaran</label><textarea id="lesson" data-f="lesson" rows="2">${esc(form.lesson)}</textarea>
+ <label for="shot">Screenshot chart</label><input id="shot" type="file" accept="image/*">${form.shot?`<img class="shot" alt="Screenshot chart" src="${esc(form.shot)}"><button class="ghost full" data-act="noshot">Hapus screenshot</button>`:''}</div>
+ <button class="full" data-act="save">Simpan trade</button>${edit?'<button class="ghost full" data-act="del">Hapus trade</button><button class="ghost full" data-act="cancel">Batal</button>':''}`};
+V.hist=()=>{const l=sorted().filter(t=>!filter||t.time.startsWith(filter));
+ return`<h1>Riwayat</h1><div class="card"><label for="flt">Pilih bulan</label><input id="flt" type="month" value="${filter}"></div>
+ <div class="card"><div class="row"><span>${l.length} trade</span><b class="${cls(sum(l))}">${sg(sum(l))}</b></div>${l.map(item).join('')||'<div class="mut">Tidak ada data.</div>'}</div>`};
+const group=(title,f)=>{const m={};S.trades.forEach(t=>[].concat(f(t)).filter(Boolean).forEach(k=>(m[k]??=[]).push(t)));
+ return`<div class="card"><h2>${title}</h2>${Object.entries(m).map(([k,a])=>`<div class="row"><span>${esc(k)}<div class="mut">${a.length} trade · menang ${Math.round(a.filter(t=>t.pl>0).length/a.length*100)}%</div></span><b class="${cls(sum(a))}">${sg(sum(a))}</b></div>`).join('')||'<div class="mut">Belum ada data.</div>'}</div>`};
+V.stat=()=>{const a=S.trades,w=a.filter(t=>t.pl>0),l=a.filter(t=>t.pl<0),gw=sum(w),gl=-sum(l);
+ let b=S.cfg.modal,pk=b,dd=0;sorted().reverse().forEach(t=>{b+=t.pl;pk=Math.max(pk,b);if(pk>0)dd=Math.max(dd,(pk-b)/pk*100)});
+ const c=(n,v)=>`<div class="card"><div class="mut">${n}</div><b>${v}</b></div>`;
+ return`<h1>Statistik</h1><div class="grid">${c('Total trade',a.length)}${c('Win rate',a.length?Math.round(w.length/a.length*100)+'%':'-')}${c('Total P/L',sg(sum(a)))}${c('Profit factor',gl?(gw/gl).toFixed(2):'-')}${c('Rata-rata profit',w.length?rp(gw/w.length):'-')}${c('Rata-rata loss',l.length?rp(gl/l.length):'-')}${c('Drawdown terbesar',dd.toFixed(1)+'%')}${c('Checklist lengkap',a.length?a.filter(t=>t.full).length+' / '+a.length:'-')}</div><div style="height:12px"></div>
+ ${group('Per sesi',t=>t.session)}${group('Per arah',t=>t.dir)}${group('Per emosi',t=>t.emo)}${group('Per tag kesalahan',t=>t.tags)}${group('Kepatuhan checklist',t=>t.full?'Lengkap':'Tidak lengkap')}`};
+V.set=()=>`<h1>Pengaturan</h1><div class="card"><label for="modal">Modal awal (Rp)</label><input id="modal" data-cfg="modal" type="number" value="${S.cfg.modal}"><label for="ml">Maksimal loss harian (%)</label><input id="ml" data-cfg="maxLoss" type="number" step="0.5" value="${S.cfg.maxLoss}"><label for="mt">Maksimal trade per hari</label><input id="mt" data-cfg="maxTrade" type="number" value="${S.cfg.maxTrade}"></div>
+ ${[['check','Checklist entry'],['emo','Pilihan emosi'],['tag','Tag kesalahan']].map(([k,n])=>`<div class="card"><h2>${n}</h2>${S.lists[k].map((x,i)=>`<div class="row"><span>${esc(x)}</span><button class="ghost" data-rm="${k}" data-i="${i}" aria-label="Hapus">✕</button></div>`).join('')}<div style="display:flex;gap:8px;margin-top:10px"><input id="new-${k}" placeholder="Tambah baru" aria-label="Tambah ${n}"><button data-add="${k}">+</button></div></div>`).join('')}
+ <div class="card"><h2>Cadangan data</h2><div class="mut">Data hanya tersimpan di HP ini. Unduh cadangan secara rutin.</div><button class="full" data-act="export">Unduh cadangan</button><button class="ghost full" data-act="csv">Unduh CSV</button><label for="imp">Pulihkan dari cadangan</label><input id="imp" type="file" accept=".json"></div>`;
+function render(){$('#app').innerHTML=V[page]();$('#nav').innerHTML=[['home','Beranda'],['add','Catat'],['hist','Riwayat'],['stat','Statistik'],['set','Atur']].map(([k,n])=>`<button class="${page===k?'on':''}" data-go="${k}">${n}</button>`).join('')}
+const redraw=()=>{const y=scrollY;render();scrollTo(0,y)};
+function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
+const acts={
+ neg(){const v=String(form.pl).trim();form.pl=v.startsWith('-')?v.slice(1):'-'+v;redraw()},
+ noshot(){form.shot='';redraw()},
+ cancel(){edit=form=null;page='hist';render()},
+ del(){if(!confirm('Hapus trade ini?'))return;S.trades=S.trades.filter(t=>t.id!==edit);save();acts.cancel()},
+ save(){const raw=String(form.pl).replace(/[Rp\s.]/g,'').replace(',','.'),pl=Number(raw);
+  if(!form.time)return alert('Waktu belum diisi.');
+  if(raw===''||!Number.isFinite(pl))return alert('Isi profit/loss dengan angka, contoh: -15000');
+  const d=day(form.time.slice(0,10),edit),old=S.trades.find(t=>t.id===edit);
+  const t={...form,pl,id:edit||Date.now().toString(36),over:old?old.over:d.why.length>0,full:S.lists.check.every(x=>form.check.includes(x))};
+  S.trades=S.trades.filter(x=>x.id!==t.id).concat(t);save();edit=form=null;page='home';render();scrollTo(0,0)},
+ export(){dl('cadangan-jurnal-'+now().slice(0,10)+'.json',JSON.stringify(S),'application/json')},
+ csv(){const k=['time','dir','lot','session','tf','entry','sl','tp','exit','pl','emo','tags','check','why','lesson'];
+  const q=v=>{let s=Array.isArray(v)?v.join('; '):String(v??'');if(/^[=+@]/.test(s)||/^-(?!\d)/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
+  dl('jurnal-usdjpy.csv','﻿'+[k.join(','),...sorted().map(t=>k.map(x=>q(t[x])).join(','))].join('\n'),'text/csv')}};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go],[data-act],[data-chip],[data-open],[data-rm],[data-add]');if(!b)return;const x=b.dataset;
+ if(x.go){if(x.go!=='add'&&edit){edit=form=null}page=x.go;render();scrollTo(0,0)}
+ else if(x.act)acts[x.act]();
+ else if(x.chip){if(x.chip==='emo')form.emo=form.emo===x.v?'':x.v;else form.tags=form.tags.includes(x.v)?form.tags.filter(v=>v!==x.v):[...form.tags,x.v];redraw()}
+ else if(x.open){edit=x.open;form={...blank(),...structuredClone(S.trades.find(t=>t.id===edit))};page='add';render();scrollTo(0,0)}
+ else if(x.rm){S.lists[x.rm].splice(+x.i,1);save();redraw()}
+ else if(x.add){const v=$('#new-'+x.add).value.trim();if(v&&!S.lists[x.add].includes(v)){S.lists[x.add].push(v);save();redraw()}}});
+document.addEventListener('input',e=>{const k=e.target.dataset.f;if(k)form[k]=e.target.value});
+document.addEventListener('change',async e=>{const el=e.target,x=el.dataset;
+ if(x.check!==undefined)form.check=el.checked?[...form.check,x.check]:form.check.filter(v=>v!==x.check);
+ else if(x.f==='time')redraw();
+ else if(x.cfg){const v=Number(el.value);if(v>0){S.cfg[x.cfg]=v;save()}else el.value=S.cfg[x.cfg]}
+ else if(el.id==='flt'){filter=el.value;redraw()}
+ else if(el.id==='shot'&&el.files[0]){try{const im=await createImageBitmap(el.files[0]),k=Math.min(1,1280/im.width),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);form.shot=c.toDataURL('image/jpeg',.7);redraw()}catch(_){alert('Gambar tidak bisa dibaca.')}}
+ else if(el.id==='imp'&&el.files[0]){try{const v=JSON.parse(await el.files[0].text());if(!v.cfg||!Array.isArray(v.trades)||!v.lists)throw 0;if(confirm('Ganti semua data dengan cadangan ini?')){S=v;save();render()}}catch(_){alert('File cadangan tidak valid.')}}});
+load().then(render);
+if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
+navigator.storage?.persist?.();
+</script></body></html>
